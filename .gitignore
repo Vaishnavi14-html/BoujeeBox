@@ -1,0 +1,10 @@
+# Local credentials and environment files
+.env
+.env.*
+!.env.example
+
+# Runtime and generated files
+vendor/
+node_modules/
+*.log
+.DS_Store

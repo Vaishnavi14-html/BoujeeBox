@@ -636,7 +636,7 @@
                                 <p id="cart-total">$0.00</p>
                             </div>
                             <p class="mt-0.5 text-sm text-gray-500 mb-6">Shipping and taxes calculated at checkout.</p>
-                            <button class="w-full bg-gradient-to-r from-pink-400 to-purple-400 text-white px-6 py-3 rounded-full font-medium transition duration-300 shadow-lg hover:shadow-xl">Checkout</button>
+                            <button type="button" id="checkout-open" class="w-full bg-gradient-to-r from-pink-400 to-purple-400 text-white px-6 py-3 rounded-full font-medium transition duration-300 shadow-lg hover:shadow-xl">Checkout</button>
                             <div class="mt-6 flex justify-center text-sm text-center text-gray-500">
                                 <p>
                                     or 
@@ -987,6 +987,103 @@
                 }
             });
         });
+    </script>
+
+    <!-- Checkout request modal: creates a pending order request, not a payment -->
+    <div id="checkout-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="checkout-title">
+      <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="mb-4 flex items-center justify-between">
+          <h2 id="checkout-title" class="title-font text-2xl font-bold text-gray-800">Place order request</h2>
+          <button type="button" id="checkout-close" class="rounded-full p-2 text-gray-500 hover:bg-gray-100" aria-label="Close checkout">&times;</button>
+        </div>
+        <p class="mb-4 text-sm text-gray-500">Enter your contact details. This demo records a pending order request; it does not process payments.</p>
+        <form id="checkout-form" class="space-y-3">
+          <label class="block text-sm font-medium text-gray-700">Full name
+            <input name="customer_name" required minlength="2" maxlength="120" autocomplete="name" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2">
+          </label>
+          <label class="block text-sm font-medium text-gray-700">Email address
+            <input name="customer_email" required type="email" maxlength="254" autocomplete="email" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2">
+          </label>
+          <p id="checkout-message" class="min-h-5 text-sm" role="status" aria-live="polite"></p>
+          <button id="checkout-submit" type="submit" class="w-full rounded-full bg-pink-500 px-5 py-3 font-semibold text-white hover:bg-pink-600">Submit order request</button>
+        </form>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const modal = document.getElementById("checkout-modal");
+        const openButton = document.getElementById("checkout-open");
+        const closeButton = document.getElementById("checkout-close");
+        const form = document.getElementById("checkout-form");
+        const message = document.getElementById("checkout-message");
+        const submitButton = document.getElementById("checkout-submit");
+
+        function closeModal() {
+          modal.classList.add("hidden");
+          modal.classList.remove("flex");
+        }
+        openButton?.addEventListener("click", () => {
+          if (!Array.isArray(cart) || cart.length === 0) {
+            message.textContent = "Your cart is empty. Add a product first.";
+            modal.classList.remove("hidden");
+            modal.classList.add("flex");
+            return;
+          }
+          message.textContent = "";
+          modal.classList.remove("hidden");
+          modal.classList.add("flex");
+        });
+        closeButton?.addEventListener("click", closeModal);
+        modal?.addEventListener("click", event => {
+          if (event.target === modal) closeModal();
+        });
+
+        form?.addEventListener("submit", async event => {
+          event.preventDefault();
+          if (!cart.length) {
+            message.textContent = "Your cart is empty.";
+            return;
+          }
+          submitButton.disabled = true;
+          submitButton.textContent = "Submitting…";
+          message.textContent = "";
+          try {
+            const csrfResponse = await fetch("api/csrf.php", { credentials: "same-origin" });
+            if (!csrfResponse.ok) throw new Error("Could not start checkout. Try again.");
+            const csrfData = await csrfResponse.json();
+            const formData = new FormData(form);
+            const response = await fetch("api/checkout.php", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: {
+                "Content-Type": "application/json",
+                "X-CSRF-Token": csrfData.csrf_token
+              },
+              body: JSON.stringify({
+                customer_name: formData.get("customer_name"),
+                customer_email: formData.get("customer_email"),
+                items: cart.map(item => ({ product_id: item.id, quantity: item.quantity }))
+              })
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || "Unable to submit order.");
+            message.textContent = `Order request #${result.order_id} received. No payment was taken.`;
+            message.className = "min-h-5 text-sm text-green-700";
+            cart = [];
+            updateCartBadge();
+            renderCartItems();
+            form.reset();
+            window.setTimeout(closeModal, 3500);
+          } catch (error) {
+            message.textContent = error.message;
+            message.className = "min-h-5 text-sm text-red-600";
+          } finally {
+            submitButton.disabled = false;
+            submitButton.textContent = "Submit order request";
+          }
+        });
+      })();
     </script>
 </body>
 </html>
